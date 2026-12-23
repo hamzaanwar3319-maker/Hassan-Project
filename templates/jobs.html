@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block content %}<section class="panel wide">
+<div class="topline"><div><div class="eyebrow">USER WORKSPACE</div><h1>Number-file checks</h1></div><a class="subtle-link" href="{{ url_for('dashboard') }}">Back to dashboard</a></div>
+<p class="muted">Upload a UTF-8 TXT or CSV file. HAS checks number-like strings, flags duplicates, and creates a masked report.</p>
+<form method="post" enctype="multipart/form-data"><label for="numbers_file">Choose numbers file</label><input id="numbers_file" type="file" name="numbers_file" accept=".txt,.csv" required><button type="submit">Validate file</button></form>
+<h2>Previous checks</h2><div class="tablewrap"><table><tr><th>File</th><th>Total</th><th>Valid</th><th>Invalid</th><th>Duplicates</th><th>Report</th></tr>{% for j in jobs %}<tr><td>{{ j.filename }}<small>{{ j.created_at.strftime('%Y-%m-%d %H:%M') }}</small></td><td>{{ j.total }}</td><td>{{ j.valid }}</td><td>{{ j.invalid }}</td><td>{{ j.duplicates }}</td><td><a class="subtle-link" href="{{ url_for('job_report',job_id=j.id) }}">CSV</a></td></tr>{% else %}<tr><td colspan="6">No files checked yet.</td></tr>{% endfor %}</table></div>
+<p class="muted">Privacy: reports mask the uploaded values. The original uploaded file is not retained.</p>
+</section>{% endblock %}
