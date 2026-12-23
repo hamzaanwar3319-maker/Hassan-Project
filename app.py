@@ -228,7 +228,8 @@ def job_report(job_id):
 @admin_required
 def admin():
     return render_template("admin.html", users=User.query.order_by(User.created_at.desc()).all(),
-                           keys=AccessKey.query.order_by(AccessKey.created_at.desc()).all())
+                           keys=AccessKey.query.order_by(AccessKey.created_at.desc()).all(),
+                           jobs=NumberJob.query.order_by(NumberJob.created_at.desc()).limit(100).all())
 
 @app.post("/admin/keys")
 @admin_required
