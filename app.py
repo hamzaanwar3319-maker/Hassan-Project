@@ -185,15 +185,16 @@ def jobs():
         seen, report_rows = set(), []
         valid = invalid = duplicates = 0
         for value in values:
-            candidate = re.sub(r"[\s().-]", "", value)
+            allowed = bool(re.fullmatch(r"\+?[0-9\s().-]+", value))
+            candidate = re.sub(r"[\s().-]", "", value) if allowed else ""
             if candidate.startswith("+"):
                 candidate = "+" + re.sub(r"\D", "", candidate[1:])
             else:
                 candidate = re.sub(r"\D", "", candidate)
-            if candidate in seen:
+            if allowed and candidate in seen:
                 duplicates += 1
                 status = "DUPLICATE"
-            elif re.fullmatch(r"\+?[0-9]{7,15}", candidate or ""):
+            elif allowed and re.fullmatch(r"\+?[0-9]{7,15}", candidate or ""):
                 seen.add(candidate)
                 valid += 1
                 status = "VALID FORMAT"
