@@ -1,10 +1,37 @@
 {% extends "base.html" %}{% block content %}<section class="panel wide">
 <div class="topline"><div><div class="eyebrow">USER WORKSPACE</div><h1>File Processing</h1></div><a class="subtle-link" href="{{ url_for('dashboard') }}">Back to dashboard</a></div>
-<p class="muted">Upload a UTF-8 TXT or CSV file (maximum 2 MB / 10,000 entries). After upload, press Start Processing to run the built-in local format and duplicate checks.</p>
-<form method="post" enctype="multipart/form-data"><label for="numbers_file">Choose numbers file</label><input id="numbers_file" type="file" name="numbers_file" accept=".txt,.csv" required><button type="submit">Upload File</button></form>
+<p class="muted">Upload a UTF-8 TXT or CSV file (maximum 2 MB / 10,000 entries). The example local task runs on this user's PC through HAS-User.exe.</p>
+<form method="post" enctype="multipart/form-data"><label for="numbers_file">Choose TXT or CSV file</label><input id="numbers_file" type="file" name="numbers_file" accept=".txt,.csv" required><button type="submit">Upload File</button></form>
 {% if pending %}
-<h2>Ready to process</h2><div class="tablewrap"><table><tr><th>File</th><th>Uploaded</th><th>Action</th></tr>{% for item in pending %}<tr><td>{{ item.filename }}</td><td>{{ item.created_at.strftime('%Y-%m-%d %H:%M') }}</td><td><form method="post" action="{{ url_for('start_file_processing', upload_id=item.id) }}"><button type="submit">Start Processing</button></form></td></tr>{% endfor %}</table></div>
+<h2>Ready to process</h2><div class="tablewrap"><table><tr><th>File</th><th>Uploaded</th><th>Action</th></tr>{% for item in pending %}<tr><td>{{ item.filename }}</td><td>{{ item.created_at.strftime('%Y-%m-%d %H:%M') }}</td><td><button type="button" class="local-start" data-content="{{ item.content|tojson|forceescape }}">Start on this PC</button></td></tr>{% endfor %}</table></div>
+<div id="local-task-status" class="muted" role="status" aria-live="polite"></div>
+<script>
+document.querySelectorAll(".local-start").forEach((button) => {
+  button.addEventListener("click", async () => {
+    const status = document.getElementById("local-task-status");
+    button.disabled = true;
+    status.textContent = "Running approved local task on this PC...";
+    try {
+      const content = JSON.parse(button.dataset.content);
+      const response = await fetch("http://127.0.0.1:8765/run", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({task: "csv_summary", content})
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "Local task failed.");
+      status.textContent = "Completed on this PC — lines: " + data.result.lines +
+        ", unique: " + data.result.unique + ", duplicates: " + data.result.duplicates;
+    } catch (error) {
+      status.textContent = "Local engine unavailable or task failed: " + error.message +
+        ". Close and reopen HAS-User.exe, then try again.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+});
+</script>
 {% endif %}
 <h2>Previous processing reports</h2><div class="tablewrap"><table><tr><th>File</th><th>Total</th><th>Valid</th><th>Invalid</th><th>Duplicates</th><th>Report</th></tr>{% for j in jobs %}<tr><td>{{ j.filename }}<small>{{ j.created_at.strftime('%Y-%m-%d %H:%M') }}</small></td><td>{{ j.total }}</td><td>{{ j.valid }}</td><td>{{ j.invalid }}</td><td>{{ j.duplicates }}</td><td><a class="subtle-link" href="{{ url_for('job_report',job_id=j.id) }}">CSV</a></td></tr>{% else %}<tr><td colspan="6">No files processed yet.</td></tr>{% endfor %}</table></div>
-<p class="muted">Privacy: staged uploads are stored until processing; reports mask the uploaded values. Original file contents are deleted after processing.</p>
+<p class="muted">The sample local task only counts lines and duplicates. It does not send messages, create accounts, or make verification requests.</p>
 </section>{% endblock %}
