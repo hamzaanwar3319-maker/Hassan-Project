@@ -78,9 +78,9 @@ def first_run_setup():
             return
         secret_key = secrets.token_urlsafe(48)
         data = (
-            f"SECRET_KEY={env_quote(secret_key)}\\n"
-            f"ADMIN_EMAIL={env_quote(email)}\\n"
-            f"ADMIN_PASSWORD={env_quote(password)}\\n"
+            f"SECRET_KEY={env_quote(secret_key)}\n"
+            f"ADMIN_EMAIL={env_quote(email)}\n"
+            f"ADMIN_PASSWORD={env_quote(password)}\n"
         )
         try:
             ENV_PATH.write_text(data, encoding="utf-8")
@@ -113,7 +113,7 @@ def get_tailscale_ip():
     executable = shutil.which("tailscale")
     if executable:
         commands.append([executable, "ip", "-4"])
-    commands.append([r"C:\\Program Files\\Tailscale\\tailscale.exe", "ip", "-4"])
+    commands.append([r"C:\Program Files\Tailscale\tailscale.exe", "ip", "-4"])
     for command in commands:
         try:
             result = subprocess.run(command, capture_output=True, text=True, timeout=8, check=True)
