@@ -1,4 +1,5 @@
-import os, secrets, string
+import os, secrets, string, sys
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from urllib.parse import urljoin
@@ -9,9 +10,13 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from dotenv import load_dotenv
 
 load_dotenv()
-app = Flask(__name__)
+# PyInstaller stores bundled templates/static in _MEIPASS; keep writable data beside the EXE.
+RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+app = Flask(__name__, template_folder=str(RESOURCE_DIR / "templates"), static_folder=str(RESOURCE_DIR / "static"))
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-only-change-me")
-app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv("DATABASE_URL", "sqlite:///has.db")
+_default_db = (APP_DIR / "has.db").as_posix()
+app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv("DATABASE_URL", "sqlite:///" + _default_db)
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config.update(
     MAIL_SERVER=os.getenv("MAIL_SERVER", "localhost"),
