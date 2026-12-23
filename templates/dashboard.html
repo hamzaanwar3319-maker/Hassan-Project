@@ -1,1 +1,10 @@
-{% extends "base.html" %}{% block content %}<section class="panel wide"><div class="eyebrow">USER WORKSPACE</div><h1>Hello, {{ user.name }}</h1><p class="muted">Your HAS account is active.</p><div class="status"><i></i> Access active</div><h2>Automation workspace</h2><p class="muted">The online account and access layer is ready. Connect only an authorized automation task here; this starter does not create bulk social-media accounts or bypass platform controls.</p><div class="placeholder">Automation module · awaiting approved workflow</div><a class="subtle-link" href="{{ url_for('logout') }}">Sign out</a></section>{% endblock %}
+{% extends "base.html" %}{% block content %}
+<section class="panel wide">
+<div class="topline"><div><div class="eyebrow">USER WORKSPACE</div><h1>Hello, {{ user.name }}</h1></div><a class="subtle-link" href="{{ url_for('logout') }}">Sign out</a></div>
+<p class="muted">Your HAS account is active. Upload a number list to validate its format and identify duplicates.</p>
+<div class="status"><i></i> Access active</div>
+<div class="feature-grid"><div><b>TXT / CSV</b><small>Supported file formats</small></div><div><b>10,000</b><small>Maximum rows per file</small></div><div><b>2 MB</b><small>Maximum upload size</small></div></div>
+<h2>Number-file workspace</h2>
+<p class="muted">HAS checks formatting and duplicates locally on the Admin PC. It does not contact phone numbers, send verification codes, or create accounts.</p>
+<a class="action-link" href="{{ url_for('jobs') }}">Open file workspace →</a>
+</section>{% endblock %}
