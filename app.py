@@ -203,7 +203,7 @@ def forgot_password():
 @app.route("/reset/<token>", methods=["GET", "POST"])
 def reset_password(token):
     candidates = ResetToken.query.filter_by(used=False).all()
-    record = next((r for r in candidates if r.expires_at > datetime.now(timezone.utc)
+    record = next((r for r in candidates if r.expires_at.replace(tzinfo=timezone.utc) > datetime.now(timezone.utc)
                    and check_password_hash(r.token_hash, token)), None)
     if not record:
         flash("This reset link is invalid or expired.", "error")
