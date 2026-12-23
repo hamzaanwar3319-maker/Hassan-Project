@@ -4,13 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - "**.py"
-      - "templates/**"
-      - "static/**"
-      - "requirements.txt"
-      - "build_exe.bat"
-      - ".github/workflows/build-windows.yml"
 
 permissions:
   contents: read
