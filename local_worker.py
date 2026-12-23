@@ -1,23 +1,12 @@
-"""HAS User-side local task runner. Only fixed, reviewed tasks are callable."""
+"""HAS User-side local task runner. Only reviewed tasks in approved_tasks.py can run."""
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
-import csv
-import io
+from approved_tasks import run_task
 
 HOST = "127.0.0.1"
 PORT = 8765
-
-def run_csv_summary(content):
-    rows = [line.strip() for line in content.splitlines() if line.strip()]
-    seen = set()
-    duplicates = 0
-    for row in rows:
-        key = row.casefold()
-        if key in seen:
-            duplicates += 1
-        seen.add(key)
-    return {"task": "csv_summary", "lines": len(rows), "unique": len(seen), "duplicates": duplicates}
+MAX_BYTES = 2 * 1024 * 1024
 
 def make_handler(allowed_origin):
     class Handler(BaseHTTPRequestHandler):
@@ -48,15 +37,19 @@ def make_handler(allowed_origin):
                 return
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                if size < 1 or size > 2 * 1024 * 1024:
+                if size < 1 or size > MAX_BYTES:
                     raise ValueError("File must be between 1 byte and 2 MB.")
                 payload = json.loads(self.rfile.read(size).decode("utf-8"))
-                if payload.get("task") != "csv_summary" or not isinstance(payload.get("content"), str):
-                    raise ValueError("Unknown task or missing file content.")
-                result = run_csv_summary(payload["content"])
+                task_name = payload.get("task")
+                content = payload.get("content")
+                if not isinstance(content, str):
+                    raise ValueError("Missing file content.")
+                result = run_task(task_name, content)
                 self._send(200, {"ok": True, "result": result})
             except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                 self._send(400, {"ok": False, "error": str(exc)})
+            except Exception:
+                self._send(500, {"ok": False, "error": "The approved task failed."})
 
         def log_message(self, *_args):
             pass
@@ -64,6 +57,8 @@ def make_handler(allowed_origin):
 
 def serve_local_worker(server_url):
     parsed = urlparse(server_url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("Invalid Admin server URL.")
     allowed_origin = f"{parsed.scheme}://{parsed.netloc}"
     server = ThreadingHTTPServer((HOST, PORT), make_handler(allowed_origin))
     server.serve_forever()
