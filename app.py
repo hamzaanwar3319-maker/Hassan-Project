@@ -202,7 +202,7 @@ def jobs():
                 status = "INVALID FORMAT"
             masked = (candidate[:3] + "••••" + candidate[-2:]) if len(candidate) >= 7 else "••••"
             report_rows.append(f"{masked},{status}")
-        report = "masked_number,status\\n" + "\\n".join(report_rows)
+        report = "masked_number,status\n" + "\n".join(report_rows)
         job = NumberJob(user_id=u.id, filename=filename, total=len(values), valid=valid,
                         invalid=invalid, duplicates=duplicates, report=report)
         db.session.add(job)
