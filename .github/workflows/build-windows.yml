@@ -26,7 +26,8 @@ jobs:
         shell: cmd
         run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name HAS-Admin --add-data "templates;templates" --add-data "static;static" admin_launcher.py
       - name: Build User EXE
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name HAS-User user_launcher.py
+        shell: cmd
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name HAS-User --collect-all selenium user_launcher.py
       - name: Package deliverables
         shell: pwsh
         run: |
