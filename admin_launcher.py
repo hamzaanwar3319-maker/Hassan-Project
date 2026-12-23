@@ -43,11 +43,18 @@ def first_run_setup():
 
     root = tk.Tk()
     root.title("HAS Admin - First-time setup")
-    root.geometry("440x330")
-    root.resizable(False, False)
+    root.geometry("480x440")
+    root.resizable(True, True)
+    root.minsize(480, 440)
     root.configure(bg="#0d1b2d")
     frame = tk.Frame(root, bg="#0d1b2d", padx=28, pady=22)
     frame.pack(fill="both", expand=True)
+    root.update_idletasks()
+    screen_width = root.winfo_screenwidth()
+    screen_height = root.winfo_screenheight()
+    x = max(0, (screen_width - 480) // 2)
+    y = max(0, (screen_height - 440) // 2)
+    root.geometry(f"480x440+{x}+{y}")
     tk.Label(frame, text="Set up HAS Administrator", bg="#0d1b2d", fg="white",
              font=("Segoe UI", 15, "bold")).pack(anchor="w", pady=(0, 8))
     tk.Label(frame, text="Create the email and password used to sign in to the Admin panel.",
