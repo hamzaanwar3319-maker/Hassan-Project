@@ -1,5 +1,9 @@
 """Run the HAS server on the Admin PC's Tailscale interface."""
-import os, subprocess, threading, webbrowser
+import os, subprocess, threading, webbrowser, sys
+from pathlib import Path
+from dotenv import load_dotenv
+_env_path = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent) / ".env"
+load_dotenv(_env_path)
 from app import app, db, User
 from waitress import serve
 from werkzeug.security import generate_password_hash
