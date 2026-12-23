@@ -12,12 +12,13 @@ The computers connect over a private Tailscale network. No purchased domain or p
 - Admin can disable/restore user access and unused keys.
 - Password reset links by email (SMTP configuration required).
 - TXT/CSV number-file upload (UTF-8; max 2 MB and 10,000 entries).
-- Number-format checks, duplicate detection, and downloadable masked CSV reports.
+- Upload first, then press **Start Processing** to run local number-format checks and duplicate detection.
+- Downloadable masked CSV reports and processing history.
 - Admin can view recent file-check summaries.
 - Passwords and reset tokens are stored as hashes.
 
 ## Important scope boundary
-The file workspace validates data only. It does not contact phone numbers, send verification codes, create social-media accounts, or automate third-party signup flows. The original user-supplied Selenium snippet is not included as an executable automation task.
+The file workspace currently performs local file validation only. The Start Processing button runs the built-in format and duplicate checks; it does not contact phone numbers, send verification codes, create social-media accounts, or automate third-party signup flows. The original user-supplied Selenium snippet remains separate and is not included as an executable automation task.
 
 ## Build on Windows
 1. Install Python 3.11+.
