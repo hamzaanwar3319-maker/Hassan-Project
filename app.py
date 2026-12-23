@@ -281,8 +281,8 @@ def tiktok_callback():
         account.avatar_url = profile.get("avatar_url", "")
         account.access_token_encrypted = encrypt_token(access_token)
         account.refresh_token_encrypted = encrypt_token(token_data.get("refresh_token", ""))
-        account.access_token_expires_at = token_data.get("expires_in")
-        account.refresh_token_expires_at = token_data.get("refresh_expires_in")
+        account.access_token_expires_at = int(datetime.now(timezone.utc).timestamp()) + int(token_data.get("expires_in", 0))
+        account.refresh_token_expires_at = int(datetime.now(timezone.utc).timestamp()) + int(token_data.get("refresh_expires_in", 0))
         db.session.commit()
         flash("TikTok account connected successfully.", "success")
     except (requests.RequestException, ValueError, KeyError):
