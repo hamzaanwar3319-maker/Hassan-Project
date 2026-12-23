@@ -58,6 +58,14 @@ class NumberJob(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class StagedUpload(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    filename = db.Column(db.String(255), nullable=False)
+    content = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+
 class ResetToken(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     token_hash = db.Column(db.String(255), unique=True, nullable=False)
@@ -156,13 +164,15 @@ def dashboard():
 @login_required
 def jobs():
     u = current_user()
+    if u.is_admin:
+        return redirect(url_for("admin"))
     if request.method == "POST":
         upload = request.files.get("numbers_file")
         if not upload or not upload.filename:
             flash("Choose a TXT or CSV file first.", "error")
             return redirect(url_for("jobs"))
         filename = secure_filename(upload.filename)
-        if not filename.lower().endswith((".txt", ".csv")):
+        if not filename or not filename.lower().endswith((".txt", ".csv")):
             flash("Only TXT and CSV files are supported.", "error")
             return redirect(url_for("jobs"))
         raw = upload.read(2 * 1024 * 1024 + 1)
@@ -174,44 +184,71 @@ def jobs():
         except UnicodeDecodeError:
             flash("Save the file as UTF-8 and upload it again.", "error")
             return redirect(url_for("jobs"))
-        if filename.lower().endswith(".csv"):
-            rows = list(csv.reader(io.StringIO(content)))
-            values = [cell.strip() for row in rows for cell in row if cell.strip()]
-        else:
-            values = [line.strip() for line in content.splitlines() if line.strip()]
-        if len(values) > 10000:
-            flash("A file can contain at most 10,000 entries.", "error")
-            return redirect(url_for("jobs"))
-        seen, report_rows = set(), []
-        valid = invalid = duplicates = 0
-        for value in values:
-            allowed = bool(re.fullmatch(r"\+?[0-9\s().-]+", value))
-            candidate = re.sub(r"[\s().-]", "", value) if allowed else ""
-            if candidate.startswith("+"):
-                candidate = "+" + re.sub(r"\D", "", candidate[1:])
-            else:
-                candidate = re.sub(r"\D", "", candidate)
-            if allowed and candidate in seen:
-                duplicates += 1
-                status = "DUPLICATE"
-            elif allowed and re.fullmatch(r"\+?[0-9]{7,15}", candidate or ""):
-                seen.add(candidate)
-                valid += 1
-                status = "VALID FORMAT"
-            else:
-                invalid += 1
-                status = "INVALID FORMAT"
-            masked = (candidate[:3] + "••••" + candidate[-2:]) if len(candidate) >= 7 else "••••"
-            report_rows.append(f"{masked},{status}")
-        report = "masked_number,status\n" + "\n".join(report_rows)
-        job = NumberJob(user_id=u.id, filename=filename, total=len(values), valid=valid,
-                        invalid=invalid, duplicates=duplicates, report=report)
-        db.session.add(job)
+        staged = StagedUpload(user_id=u.id, filename=filename, content=content)
+        db.session.add(staged)
         db.session.commit()
-        flash("File checked. No messages, signups, or verification requests were sent.", "success")
+        flash("File uploaded. Review it below, then press Start Processing.", "success")
         return redirect(url_for("jobs"))
+
     history = NumberJob.query.filter_by(user_id=u.id).order_by(NumberJob.created_at.desc()).limit(50).all()
-    return render_template("jobs.html", user=u, jobs=history)
+    pending = StagedUpload.query.filter_by(user_id=u.id).order_by(StagedUpload.created_at.desc()).limit(20).all()
+    return render_template("jobs.html", user=u, jobs=history, pending=pending)
+
+
+@app.post("/jobs/<int:upload_id>/start")
+@login_required
+def start_file_processing(upload_id):
+    u = current_user()
+    if u.is_admin:
+        abort(403)
+    staged = db.session.get(StagedUpload, upload_id) or abort(404)
+    if staged.user_id != u.id:
+        abort(403)
+
+    content = staged.content
+    filename = staged.filename
+    if filename.lower().endswith(".csv"):
+        rows = list(csv.reader(io.StringIO(content)))
+        values = [cell.strip() for row in rows for cell in row if cell.strip()]
+    else:
+        values = [line.strip() for line in content.splitlines() if line.strip()]
+
+    if len(values) > 10000:
+        flash("A file can contain at most 10,000 entries. This upload was removed.", "error")
+        db.session.delete(staged)
+        db.session.commit()
+        return redirect(url_for("jobs"))
+
+    seen, report_rows = set(), []
+    valid = invalid = duplicates = 0
+    for value in values:
+        allowed = bool(re.fullmatch(r"\+?[0-9\s().-]+", value))
+        candidate = re.sub(r"[\s().-]", "", value) if allowed else ""
+        if candidate.startswith("+"):
+            candidate = "+" + re.sub(r"\D", "", candidate[1:])
+        else:
+            candidate = re.sub(r"\D", "", candidate)
+        if allowed and candidate in seen:
+            duplicates += 1
+            status = "DUPLICATE"
+        elif allowed and re.fullmatch(r"\+?[0-9]{7,15}", candidate or ""):
+            seen.add(candidate)
+            valid += 1
+            status = "VALID FORMAT"
+        else:
+            invalid += 1
+            status = "INVALID FORMAT"
+        masked = (candidate[:3] + "••••" + candidate[-2:]) if len(candidate) >= 7 else "••••"
+        report_rows.append(f"{masked},{status}")
+
+    report = "masked_number,status\n" + "\n".join(report_rows)
+    job = NumberJob(user_id=u.id, filename=filename, total=len(values), valid=valid,
+                    invalid=invalid, duplicates=duplicates, report=report)
+    db.session.add(job)
+    db.session.delete(staged)
+    db.session.commit()
+    flash("File processing completed. No messages, signups, or verification requests were sent.", "success")
+    return redirect(url_for("jobs"))
 
 @app.get("/jobs/<int:job_id>/report")
 @login_required
