@@ -1,14 +1,16 @@
-import os, secrets, string, sys, csv, io, re
+import os, secrets, string, sys, csv, io, re, hashlib, base64
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from functools import wraps
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlencode
 from flask import Flask, render_template, request, redirect, url_for, flash, session, abort
 from flask_sqlalchemy import SQLAlchemy
 from flask_mail import Mail, Message
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from dotenv import load_dotenv
+from cryptography.fernet import Fernet
+import requests
 
 load_dotenv()
 # PyInstaller stores bundled templates/static in _MEIPASS; keep writable data beside the EXE.
@@ -29,6 +31,14 @@ app.config.update(
 )
 db = SQLAlchemy(app)
 mail = Mail(app)
+
+def token_cipher():
+    digest = hashlib.sha256(app.config["SECRET_KEY"].encode("utf-8")).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+def encrypt_token(value):
+    return token_cipher().encrypt(value.encode("utf-8")).decode("ascii")
+
 
 class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -64,6 +74,19 @@ class StagedUpload(db.Model):
     filename = db.Column(db.String(255), nullable=False)
     content = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class TikTokAccount(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), unique=True, nullable=False, index=True)
+    open_id = db.Column(db.String(128), unique=True, nullable=False, index=True)
+    display_name = db.Column(db.String(255), nullable=True)
+    avatar_url = db.Column(db.Text, nullable=True)
+    access_token_encrypted = db.Column(db.Text, nullable=False)
+    refresh_token_encrypted = db.Column(db.Text, nullable=False)
+    access_token_expires_at = db.Column(db.Integer, nullable=True)
+    refresh_token_expires_at = db.Column(db.Integer, nullable=True)
+    connected_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
 
 class ResetToken(db.Model):
@@ -158,7 +181,115 @@ def dashboard():
     u = current_user()
     if u.is_admin:
         return redirect(url_for("admin"))
-    return render_template("dashboard.html", user=u)
+    tiktok_account = TikTokAccount.query.filter_by(user_id=u.id).first()
+    return render_template("dashboard.html", user=u, tiktok_account=tiktok_account)
+
+@app.get("/auth/tiktok")
+@login_required
+def tiktok_login():
+    u = current_user()
+    if u.is_admin:
+        return redirect(url_for("admin"))
+    client_key = os.getenv("TIKTOK_CLIENT_KEY", "").strip()
+    redirect_uri = os.getenv("TIKTOK_REDIRECT_URI", "").strip()
+    if not client_key or not redirect_uri:
+        flash("TikTok Login is not configured yet. Admin must set TIKTOK_CLIENT_KEY and the HTTPS TIKTOK_REDIRECT_URI.", "error")
+        return redirect(url_for("dashboard"))
+    state = secrets.token_urlsafe(32)
+    session["tiktok_oauth_state"] = state
+    params = {
+        "client_key": client_key,
+        "response_type": "code",
+        "scope": "user.info.basic",
+        "redirect_uri": redirect_uri,
+        "state": state,
+    }
+    return redirect("https://www.tiktok.com/v2/auth/authorize/?" + urlencode(params))
+
+
+@app.get("/auth/tiktok/callback")
+@login_required
+def tiktok_callback():
+    u = current_user()
+    if u.is_admin:
+        return redirect(url_for("admin"))
+    expected_state = session.pop("tiktok_oauth_state", None)
+    returned_state = request.args.get("state", "")
+    if not expected_state or not secrets.compare_digest(expected_state, returned_state):
+        flash("TikTok login could not be verified. Please try again.", "error")
+        return redirect(url_for("dashboard"))
+    if request.args.get("error"):
+        flash("TikTok authorization was not completed: " + request.args.get("error_description", request.args.get("error")), "error")
+        return redirect(url_for("dashboard"))
+
+    code = request.args.get("code", "")
+    client_key = os.getenv("TIKTOK_CLIENT_KEY", "").strip()
+    client_secret = os.getenv("TIKTOK_CLIENT_SECRET", "").strip()
+    redirect_uri = os.getenv("TIKTOK_REDIRECT_URI", "").strip()
+    if not code or not client_key or not client_secret or not redirect_uri:
+        flash("TikTok login configuration or authorization response is incomplete.", "error")
+        return redirect(url_for("dashboard"))
+
+    try:
+        token_response = requests.post(
+            "https://open.tiktokapis.com/v2/oauth/token/",
+            data={
+                "client_key": client_key,
+                "client_secret": client_secret,
+                "code": code,
+                "grant_type": "authorization_code",
+                "redirect_uri": redirect_uri,
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            timeout=20,
+        )
+        token_data = token_response.json()
+        if token_response.status_code != 200 or token_data.get("error", "ok") != "ok":
+            app.logger.warning("TikTok token exchange failed: %s", token_data.get("error_description", token_response.status_code))
+            flash("TikTok could not complete login. Please try again.", "error")
+            return redirect(url_for("dashboard"))
+
+        access_token = token_data["access_token"]
+        profile_response = requests.get(
+            "https://open.tiktokapis.com/v2/user/info/",
+            params={"fields": "open_id,display_name,avatar_url"},
+            headers={"Authorization": "Bearer " + access_token},
+            timeout=20,
+        )
+        profile_data = profile_response.json()
+        if profile_response.status_code != 200 or profile_data.get("error", {}).get("code") != "ok":
+            app.logger.warning("TikTok profile request failed: %s", profile_data.get("error", {}).get("message", profile_response.status_code))
+            flash("TikTok login succeeded, but the basic profile could not be read.", "error")
+            return redirect(url_for("dashboard"))
+
+        profile = profile_data.get("data", {}).get("user", {})
+        open_id = profile.get("open_id")
+        if not open_id:
+            flash("TikTok did not return a user identifier.", "error")
+            return redirect(url_for("dashboard"))
+        linked_elsewhere = TikTokAccount.query.filter_by(open_id=open_id).first()
+        if linked_elsewhere and linked_elsewhere.user_id != u.id:
+            flash("This TikTok account is already linked to another HAS user.", "error")
+            return redirect(url_for("dashboard"))
+
+        account = TikTokAccount.query.filter_by(user_id=u.id).first()
+        if not account:
+            account = TikTokAccount(user_id=u.id, open_id=open_id)
+            db.session.add(account)
+        account.open_id = open_id
+        account.display_name = profile.get("display_name", "")
+        account.avatar_url = profile.get("avatar_url", "")
+        account.access_token_encrypted = encrypt_token(access_token)
+        account.refresh_token_encrypted = encrypt_token(token_data.get("refresh_token", ""))
+        account.access_token_expires_at = token_data.get("expires_in")
+        account.refresh_token_expires_at = token_data.get("refresh_expires_in")
+        db.session.commit()
+        flash("TikTok account connected successfully.", "success")
+    except (requests.RequestException, ValueError, KeyError):
+        app.logger.exception("TikTok Login Kit callback failed")
+        flash("TikTok login could not be completed due to a connection or response error.", "error")
+    return redirect(url_for("dashboard"))
+
 
 @app.route("/jobs", methods=["GET", "POST"])
 @login_required
