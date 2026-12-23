@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block content %}<section class="panel"><div class="eyebrow">WELCOME BACK</div><h1>Access your workspace</h1><p class="muted">Redeem an access key or sign in to continue.</p>
+<form method="post"><label>Access key <span class="muted">(new users)</span></label><input name="access_key" placeholder="KEY374740307710" autocomplete="off">
+<div class="or">OR SIGN IN</div><label>Email</label><input type="email" name="email" placeholder="you@example.com"><label>Password</label><input type="password" name="password" placeholder="Your password"><button>Continue <span>→</span></button></form>
+<a class="subtle-link" href="{{ url_for('forgot_password') }}">Forgot password?</a></section>{% endblock %}
