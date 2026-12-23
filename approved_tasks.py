@@ -3,10 +3,10 @@
 Uploaded content is treated as data, never as Python source code.
 """
 
-from automation.csv_summary import csv_summary
+from automation.selenium_demo import selenium_demo
 
 TASKS = {
-    "csv_summary": csv_summary,
+    "selenium_demo": selenium_demo,
 }
 
 
