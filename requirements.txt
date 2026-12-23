@@ -5,3 +5,4 @@ python-dotenv>=1.0,<2
 waitress>=3.0,<4
 requests>=2.32,<3
 pyinstaller>=6.0,<7
+cryptography>=44,<47
