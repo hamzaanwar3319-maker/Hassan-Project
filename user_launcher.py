@@ -1,9 +1,10 @@
-"""HAS User desktop launcher: collect the private Admin server URL and open the workspace."""
-import json, os, sys, webbrowser
+"""HAS User desktop launcher with a user-PC local task engine."""
+import json, os, sys, webbrowser, threading
 from pathlib import Path
 from urllib.parse import urlparse
 import tkinter as tk
 from tkinter import messagebox
+from local_worker import serve_local_worker
 
 def folder():
     return Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
@@ -42,8 +43,9 @@ def main():
                      relief="flat", font=("Segoe UI", 11))
     entry.pack(fill="x", ipady=10, pady=(7, 8))
     entry.insert(0, initial)
-    tk.Label(card, text="Example: http://100.x.y.z:5000  |  Tailscale must be connected",
+    tk.Label(card, text="Example: http://100.x.y.z:5000 | Tailscale must be connected",
              bg="#0d1b2d", fg="#8fa4bd", font=("Segoe UI", 8)).pack(anchor="w")
+
     def connect():
         server = valid_url(entry.get())
         if not server:
@@ -53,8 +55,14 @@ def main():
             config.write_text(json.dumps({"server_url": server}, indent=2), encoding="utf-8")
         except OSError:
             messagebox.showwarning("Not saved", "Could not save the address. It will still open this time.")
+        try:
+            threading.Thread(target=serve_local_worker, args=(server,), daemon=True).start()
+        except OSError as exc:
+            messagebox.showerror("Local engine error", f"Could not start local task engine: {exc}")
+            return
         webbrowser.open(server + "/login")
         root.destroy()
+
     tk.Button(card, text="CONNECT TO HAS  →", command=connect, bg="#267bd1", fg="white",
               activebackground="#4ca4ff", activeforeground="white", relief="flat",
               font=("Segoe UI", 10, "bold"), cursor="hand2").pack(fill="x", ipady=9, pady=(18, 0))
