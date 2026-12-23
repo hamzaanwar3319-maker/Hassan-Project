@@ -1,4 +1,4 @@
-import os, secrets, string, sys
+import os, secrets, string, sys, csv, io, re
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -7,6 +7,7 @@ from flask import Flask, render_template, request, redirect, url_for, flash, ses
 from flask_sqlalchemy import SQLAlchemy
 from flask_mail import Mail, Message
 from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -44,6 +45,18 @@ class AccessKey(db.Model):
     active = db.Column(db.Boolean, default=True, nullable=False)
     used_by = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+class NumberJob(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    filename = db.Column(db.String(255), nullable=False)
+    total = db.Column(db.Integer, default=0, nullable=False)
+    valid = db.Column(db.Integer, default=0, nullable=False)
+    invalid = db.Column(db.Integer, default=0, nullable=False)
+    duplicates = db.Column(db.Integer, default=0, nullable=False)
+    report = db.Column(db.Text, nullable=False, default="")
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
 
 class ResetToken(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -138,6 +151,78 @@ def dashboard():
     if u.is_admin:
         return redirect(url_for("admin"))
     return render_template("dashboard.html", user=u)
+
+@app.route("/jobs", methods=["GET", "POST"])
+@login_required
+def jobs():
+    u = current_user()
+    if request.method == "POST":
+        upload = request.files.get("numbers_file")
+        if not upload or not upload.filename:
+            flash("Choose a TXT or CSV file first.", "error")
+            return redirect(url_for("jobs"))
+        filename = secure_filename(upload.filename)
+        if not filename.lower().endswith((".txt", ".csv")):
+            flash("Only TXT and CSV files are supported.", "error")
+            return redirect(url_for("jobs"))
+        raw = upload.read(2 * 1024 * 1024 + 1)
+        if len(raw) > 2 * 1024 * 1024:
+            flash("File is too large. Maximum size is 2 MB.", "error")
+            return redirect(url_for("jobs"))
+        try:
+            content = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            flash("Save the file as UTF-8 and upload it again.", "error")
+            return redirect(url_for("jobs"))
+        if filename.lower().endswith(".csv"):
+            rows = list(csv.reader(io.StringIO(content)))
+            values = [cell.strip() for row in rows for cell in row if cell.strip()]
+        else:
+            values = [line.strip() for line in content.splitlines() if line.strip()]
+        if len(values) > 10000:
+            flash("A file can contain at most 10,000 entries.", "error")
+            return redirect(url_for("jobs"))
+        seen, report_rows = set(), []
+        valid = invalid = duplicates = 0
+        for value in values:
+            candidate = re.sub(r"[\\s().-]", "", value)
+            if candidate.startswith("+"):
+                candidate = "+" + re.sub(r"\\D", "", candidate[1:])
+            else:
+                candidate = re.sub(r"\\D", "", candidate)
+            if candidate in seen:
+                duplicates += 1
+                status = "DUPLICATE"
+            elif re.fullmatch(r"\\+?[0-9]{7,15}", candidate or ""):
+                seen.add(candidate)
+                valid += 1
+                status = "VALID FORMAT"
+            else:
+                invalid += 1
+                status = "INVALID FORMAT"
+            masked = (candidate[:3] + "••••" + candidate[-2:]) if len(candidate) >= 7 else "••••"
+            report_rows.append(f"{masked},{status}")
+        report = "masked_number,status\\n" + "\\n".join(report_rows)
+        job = NumberJob(user_id=u.id, filename=filename, total=len(values), valid=valid,
+                        invalid=invalid, duplicates=duplicates, report=report)
+        db.session.add(job)
+        db.session.commit()
+        flash("File checked. No messages, signups, or verification requests were sent.", "success")
+        return redirect(url_for("jobs"))
+    history = NumberJob.query.filter_by(user_id=u.id).order_by(NumberJob.created_at.desc()).limit(50).all()
+    return render_template("jobs.html", user=u, jobs=history)
+
+@app.get("/jobs/<int:job_id>/report")
+@login_required
+def job_report(job_id):
+    u = current_user()
+    job = db.session.get(NumberJob, job_id) or abort(404)
+    if not u.is_admin and job.user_id != u.id:
+        abort(403)
+    from flask import Response
+    response = Response(job.report, mimetype="text/csv")
+    response.headers["Content-Disposition"] = f'attachment; filename="HAS-report-{job.id}.csv"'
+    return response
 
 @app.get("/admin")
 @admin_required
