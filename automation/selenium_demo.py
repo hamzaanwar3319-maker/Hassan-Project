@@ -138,3 +138,7 @@ with open("numbers","r") as file:
             print("Closing browser...")
             driver.quit()
             print("Browser closed.")
+
+
+def selenium_demo(*args, **kwargs):
+    return None
