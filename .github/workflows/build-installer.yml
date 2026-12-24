@@ -1,4 +1,4 @@
-name: Build Windows Installer
+name: Build Windows Applications
 
 on:
   workflow_dispatch:
@@ -15,9 +15,9 @@ jobs:
         run: |
           if (Test-Path requirements.txt) { pip install -r requirements.txt }
           pip install flask selenium pyinstaller
-      - name: Build Admin and User EXEs
+      - name: Build Admin and User Applications
         run: |
-          $common = @("--noconfirm", "--onefile", "--add-data", "automation;automation")
+          $common = @("--noconfirm", "--onefile", "--collect-all", "automation", "--add-data", "automation;automation")
           if (Test-Path "templates") { $common += @("--add-data", "templates;templates") }
           if (Test-Path "static") { $common += @("--add-data", "static;static") }
           pyinstaller @common --name "HAS-Admin" admin_launcher.py
