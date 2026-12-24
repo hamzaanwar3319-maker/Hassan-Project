@@ -3,14 +3,8 @@
 Uploaded content is treated as data, never as Python source code.
 """
 
-try:
-    from automation.selenium_demo import selenium_demo
-except ImportError:
-    import automation.selenium_demo as _selenium_demo_mod
-    selenium_demo = getattr(_selenium_demo_mod, "selenium_demo", lambda *a, **kw: None)
 
 TASKS = {
-    "selenium_demo": selenium_demo,
 }
 
 

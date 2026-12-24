@@ -17,7 +17,7 @@ jobs:
           pip install flask selenium pyinstaller
       - name: Build Admin and User Applications
         run: |
-          $common = @("--noconfirm", "--onefile", "--collect-all", "automation", "--add-data", "automation;automation")
+          $common = @("--noconfirm", "--onefile", "--add-data", "automation;automation")
           if (Test-Path "templates") { $common += @("--add-data", "templates;templates") }
           if (Test-Path "static") { $common += @("--add-data", "static;static") }
           pyinstaller @common --name "HAS-Admin" admin_launcher.py
