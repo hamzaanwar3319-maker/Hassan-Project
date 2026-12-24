@@ -1,0 +1,32 @@
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python deps
+        run: |
+          if (Test-Path requirements.txt) { pip install -r requirements.txt }
+          pip install flask selenium pyinstaller
+      - name: Build Admin and User EXEs
+        run: |
+          $common = @("--noconfirm", "--onefile", "--add-data", "automation;automation")
+          if (Test-Path "templates") { $common += @("--add-data", "templates;templates") }
+          if (Test-Path "static") { $common += @("--add-data", "static;static") }
+          pyinstaller @common --name "HAS-Admin" admin_launcher.py
+          pyinstaller @common --name "HAS-User" user_launcher.py
+      - name: Install Inno Setup & Build Installer
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\HAS_Setup.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HAS-Windows-Installer
+          path: installer_output/HAS_Setup.exe
