@@ -1,3 +1,9 @@
+from pathlib import Path
+
+_numbers_path = Path("numbers")
+if not _numbers_path.exists():
+    _numbers_path.write_text("", encoding="utf-8")
+
 import random
 import time
 from selenium import webdriver
