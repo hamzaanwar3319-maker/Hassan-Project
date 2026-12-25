@@ -25,3 +25,12 @@ def start_tiktok(input_file: str | None = None):
 APPROVED_TASKS = {
     "tiktok": start_tiktok,
 }
+
+def run_task(task_name, *args, **kwargs):
+    if task_name not in APPROVED_TASKS:
+        raise KeyError(f"Unknown approved task: {task_name}")
+    handler = APPROVED_TASKS[task_name]
+    try:
+        return handler(*args, **kwargs)
+    except TypeError:
+        return handler()
