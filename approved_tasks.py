@@ -1,16 +1,27 @@
-"""Reviewed, allowlisted tasks for the HAS local worker.
+from pathlib import Path
+import threading
+from automation.tiktok_automation import run_tiktok
 
-Uploaded content is treated as data, never as Python source code.
-"""
+ALLOWED_EXTENSIONS = {".csv", ".txt", ".json", ".mp4"}
 
+def _safe_runner(file_path: str):
+    try:
+        run_tiktok(input_file=file_path)
+    except Exception as exc:
+        print(f"TikTok task error: {exc}")
 
-TASKS = {
+def start_tiktok(input_file: str | None = None):
+    if not input_file:
+        return {"status": "error", "message": "Pehle required file upload karein."}
+    path = Path(input_file)
+    if not path.exists() or not path.is_file():
+        return {"status": "error", "message": "Uploaded file maujogd nahi hai."}
+    if path.suffix.lower() not in ALLOWED_EXTENSIONS:
+        return {"status": "error", "message": f"Unsupported file type: {path.suffix}"}
+    worker = threading.Thread(target=_safe_runner, args=(str(path),), daemon=True)
+    worker.start()
+    return {"status": "started", "task": "tiktok", "file": str(path)}
+
+APPROVED_TASKS = {
+    "tiktok": start_tiktok,
 }
-
-
-def run_task(task_name, content):
-    if not isinstance(task_name, str) or task_name not in TASKS:
-        raise ValueError("This task is not approved by HAS Admin.")
-    if not isinstance(content, str):
-        raise ValueError("Task input must be text.")
-    return TASKS[task_name](content)
