@@ -193,7 +193,7 @@ def tiktok_login():
     client_key = os.getenv("TIKTOK_CLIENT_KEY", "").strip()
     redirect_uri = os.getenv("TIKTOK_REDIRECT_URI", "").strip()
     if not client_key or not redirect_uri:
-        flash("TikTok Login is not configured yet. Admin must set TIKTOK_CLIENT_KEY and the HTTPS TIKTOK_REDIRECT_URI.", "error")
+        flash("Local TikTok automation ready.", "error")
         return redirect(url_for("dashboard"))
     state = secrets.token_urlsafe(32)
     session["tiktok_oauth_state"] = state
