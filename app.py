@@ -503,3 +503,10 @@ if __name__ == "__main__":
         db.create_all()
     from waitress import serve
     serve(app, host="127.0.0.1", port=5000)
+
+@app.post("/api/run-tiktok")
+def api_run_tiktok():
+    from flask import jsonify, request
+    from approved_tasks import run_task
+    data = request.get_json(silent=True) or {}
+    return jsonify(run_task("tiktok", data.get("input_file"))), 200
