@@ -1,18 +1,11 @@
-"""HAS Windows launcher: starts the installed client and opens the online workspace.
-Set HAS_URL to your deployed HTTPS site before building the EXE.
-"""
-import os, sys, webbrowser
-from tkinter import Tk, messagebox
+import threading, time, webview
+from app import app
 
-APP_URL = os.getenv("HAS_URL", "https://YOUR-HAS-DOMAIN.example/login")
-
-def main():
-    if "YOUR-HAS-DOMAIN" in APP_URL:
-        root = Tk(); root.withdraw()
-        messagebox.showwarning("HAS setup required", "HAS online URL is not configured yet. Set HAS_URL to your deployed HTTPS address, then rebuild the launcher.")
-        root.destroy()
-        return
-    webbrowser.open(APP_URL, new=2)
+def _run_server():
+    app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
 
 if __name__ == "__main__":
-    main()
+    threading.Thread(target=_run_server, daemon=True).start()
+    time.sleep(1.5)
+    webview.create_window("HAS Automation", "http://127.0.0.1:5000", width=1200, height=800)
+    webview.start()

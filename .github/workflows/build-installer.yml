@@ -14,14 +14,14 @@ jobs:
       - name: Install Python deps
         run: |
           if (Test-Path requirements.txt) { pip install -r requirements.txt }
-          pip install flask selenium pyinstaller
+          pip install flask selenium pywebview pyinstaller
       - name: Build Admin and User Applications
         run: |
           $common = @("--noconfirm", "--onefile", "--add-data", "automation;automation")
           if (Test-Path "templates") { $common += @("--add-data", "templates;templates") }
           if (Test-Path "static") { $common += @("--add-data", "static;static") }
-          pyinstaller @common --name "HAS-Admin" admin_launcher.py
-          pyinstaller @common --name "HAS-User" user_launcher.py
+          pywebview pyinstaller @common --name "HAS-Admin" admin_launcher.py
+          pywebview pyinstaller @common --name "HAS-User" user_launcher.py
       - name: Install Inno Setup & Build Installer
         run: |
           choco install innosetup -y --no-progress
